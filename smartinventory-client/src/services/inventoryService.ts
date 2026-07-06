@@ -2,75 +2,111 @@ import api from './api';
 
 export interface InventoryItem {
   id: string;
+  inventoryId: string;
   productId: string;
+  productVariantId: string;
   productName: string;
   sku: string;
   size: string;
   color: string;
   stock: number;
   minStock: number;
-  location?: string;
   price: number;
+  isLowStock: boolean;
 }
 
 export interface AdjustStockRequest {
-  inventoryId: string;
-  quantity: number; // Nueva cantidad o diferencia
-  reason: string;   // "Entrada de Compra", "Ajuste por Pérdida", etc.
+  productVariantId: string;
+  quantity: number;
+  description?: string;
+  reason?: string;
 }
 
-export const getInventory = async (): Promise<InventoryItem[]> => {
-  try {
-    const response = await api.get<InventoryItem[]>('/inventory');
-    return response.data;
-  } catch (error) {
-    console.warn("API getInventory falló. Usando Mock:", error);
-    return [
-      { id: "inv-1", productId: "prod-1", productName: "Chaqueta Over-Size Denim", sku: "CHQ-DEN-M-AZL", size: "M", color: "Azul Claro", stock: 5, minStock: 10, price: 180000 },
-      { id: "inv-2", productId: "prod-1", productName: "Chaqueta Over-Size Denim", sku: "CHQ-DEN-L-AZL", size: "L", color: "Azul Claro", stock: 0, minStock: 5, price: 180000 },
-      { id: "inv-3", productId: "prod-2", productName: "Jean Slim Fit Raw", sku: "JN-RAW-S-NG", size: "S", color: "Negro", stock: 15, minStock: 8, price: 150000 },
-      { id: "inv-4", productId: "prod-2", productName: "Jean Slim Fit Raw", sku: "JN-RAW-M-NG", size: "M", color: "Negro", stock: 2, minStock: 8, price: 150000 },
-      { id: "inv-5", productId: "prod-3", productName: "Camisa Oxford Clásica", sku: "CMS-OXF-L-BLN", size: "L", color: "Blanco", stock: 22, minStock: 6, price: 120000 },
-      { id: "inv-6", productId: "prod-4", productName: "Camiseta Pima Básica", sku: "CMT-PIM-M-GRS", size: "M", color: "Gris Jaspe", stock: 0, minStock: 15, price: 65000 }
-    ];
+interface InventoryApiResponse {
+  inventoryId: string;
+  productVariantId: string;
+  productName: string;
+  sku: string;
+  sizeName: string;
+  colorName: string;
+  quantity: number;
+  minimumQuantity: number;
+  isLowStock: boolean;
+}
+
+interface ProductApiResponse {
+  id: string;
+  price: number;
+  variants: Array<{
+    id: string;
+  }>;
+}
+
+const loadVariantPriceMap = async (): Promise<Map<string, { productId: string; price: number }>> => {
+  const response = await api.get<ProductApiResponse[]>('/products');
+  const priceMap = new Map<string, { productId: string; price: number }>();
+
+  for (const product of response.data) {
+    for (const variant of product.variants) {
+      priceMap.set(variant.id, {
+        productId: product.id,
+        price: product.price
+      });
+    }
   }
+
+  return priceMap;
+};
+
+const mapInventoryItem = (
+  item: InventoryApiResponse,
+  priceMap: Map<string, { productId: string; price: number }>
+): InventoryItem => {
+  const priceInfo = priceMap.get(item.productVariantId);
+
+  return {
+    id: item.productVariantId,
+    inventoryId: item.inventoryId,
+    productId: priceInfo?.productId ?? '',
+    productVariantId: item.productVariantId,
+    productName: item.productName,
+    sku: item.sku,
+    size: item.sizeName,
+    color: item.colorName,
+    stock: item.quantity,
+    minStock: item.minimumQuantity,
+    price: priceInfo?.price ?? 0,
+    isLowStock: item.isLowStock
+  };
+};
+
+export const getInventory = async (): Promise<InventoryItem[]> => {
+  const [inventoryResponse, priceMap] = await Promise.all([
+    api.get<InventoryApiResponse[]>('/inventory'),
+    loadVariantPriceMap()
+  ]);
+
+  return inventoryResponse.data.map(item => mapInventoryItem(item, priceMap));
 };
 
 export const getLowStock = async (): Promise<InventoryItem[]> => {
-  try {
-    const response = await api.get<InventoryItem[]>('/inventory/low-stock');
-    return response.data;
-  } catch (error) {
-    console.warn("API getLowStock falló. Filtrando desde Mock local:", error);
-    const mockInventory = [
-      { id: "inv-1", productId: "prod-1", productName: "Chaqueta Over-Size Denim", sku: "CHQ-DEN-M-AZL", size: "M", color: "Azul Claro", stock: 5, minStock: 10, price: 180000 },
-      { id: "inv-2", productId: "prod-1", productName: "Chaqueta Over-Size Denim", sku: "CHQ-DEN-L-AZL", size: "L", color: "Azul Claro", stock: 0, minStock: 5, price: 180000 },
-      { id: "inv-3", productId: "prod-2", productName: "Jean Slim Fit Raw", sku: "JN-RAW-S-NG", size: "S", color: "Negro", stock: 15, minStock: 8, price: 150000 },
-      { id: "inv-4", productId: "prod-2", productName: "Jean Slim Fit Raw", sku: "JN-RAW-M-NG", size: "M", color: "Negro", stock: 2, minStock: 8, price: 150000 },
-      { id: "inv-5", productId: "prod-3", productName: "Camisa Oxford Clásica", sku: "CMS-OXF-L-BLN", size: "L", color: "Blanco", stock: 22, minStock: 6, price: 120000 },
-      { id: "inv-6", productId: "prod-4", productName: "Camiseta Pima Básica", sku: "CMT-PIM-M-GRS", size: "M", color: "Gris Jaspe", stock: 0, minStock: 15, price: 65000 }
-    ];
-    return mockInventory.filter(item => item.stock <= item.minStock);
-  }
+  const [inventoryResponse, priceMap] = await Promise.all([
+    api.get<InventoryApiResponse[]>('/inventory/low-stock'),
+    loadVariantPriceMap()
+  ]);
+
+  return inventoryResponse.data.map(item => mapInventoryItem(item, priceMap));
 };
 
 export const adjustStock = async (data: AdjustStockRequest): Promise<InventoryItem> => {
-  try {
-    const response = await api.post<InventoryItem>('/inventory/adjust', data);
-    return response.data;
-  } catch (error) {
-    console.warn("API adjustStock falló. Simulando ajuste en Mock:", error);
-    // Simular retorno
-    return {
-      id: data.inventoryId,
-      productId: "prod-1",
-      productName: "Ajuste manual de Prenda",
-      sku: "SKU-AJUSTADO",
-      size: "Única",
-      color: "Predeterminado",
-      stock: data.quantity,
-      minStock: 5,
-      price: 0
-    };
-  }
+  const [response, priceMap] = await Promise.all([
+    api.post<InventoryApiResponse>('/inventory/adjust', {
+      productVariantId: data.productVariantId,
+      quantity: data.quantity,
+      description: data.description ?? data.reason
+    }),
+    loadVariantPriceMap()
+  ]);
+
+  return mapInventoryItem(response.data, priceMap);
 };

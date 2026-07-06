@@ -80,13 +80,10 @@ const VentasView: React.FC = () => {
 
     try {
       const saleRequest = {
-        customerName: customerName || undefined,
-        customerDocument: customerDoc || undefined,
-        saleOrigin: 'POS' as const,
+        saleOriginId: 1,
         items: cart.map(item => ({
-          inventoryId: item.inventoryItem.id,
-          quantity: item.quantity,
-          price: item.inventoryItem.price
+          productVariantId: item.inventoryItem.productVariantId,
+          quantity: item.quantity
         }))
       };
 

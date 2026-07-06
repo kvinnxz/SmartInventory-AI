@@ -8,6 +8,7 @@ export interface Product {
   categoryId: string;
   categoryName?: string;
   imageUrl?: string;
+  isActive?: boolean;
 }
 
 export interface ProductVariant {
@@ -17,6 +18,8 @@ export interface ProductVariant {
   size: string;
   color: string;
   price: number;
+  quantity?: number;
+  minimumQuantity?: number;
 }
 
 export interface CreateProductRequest {
@@ -31,66 +34,109 @@ export interface CreateVariantRequest {
   size: string;
   color: string;
   sku: string;
-  price: number;
+  sizeId: string;
+  colorId: string;
+  initialQuantity: number;
+  minimumQuantity: number;
 }
 
+interface ProductVariantApiResponse {
+  id: string;
+  productId: string;
+  productName: string;
+  sizeId: number;
+  sizeName: string;
+  colorId: number;
+  colorName: string;
+  sku: string;
+  isActive: boolean;
+  quantity: number;
+  minimumQuantity: number;
+}
+
+interface ProductApiResponse {
+  id: string;
+  productCategoryId: number;
+  productCategoryName: string;
+  name: string;
+  description?: string;
+  price: number;
+  isActive: boolean;
+  variants: ProductVariantApiResponse[];
+}
+
+interface SearchVariantApiResponse {
+  productVariantId: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  sizeName: string;
+  colorName: string;
+  price: number;
+  quantity: number;
+}
+
+const mapVariant = (
+  variant: ProductVariantApiResponse | SearchVariantApiResponse
+): ProductVariant => ({
+  id: 'id' in variant ? variant.id : variant.productVariantId,
+  productId: variant.productId,
+  sku: variant.sku,
+  size: variant.sizeName,
+  color: variant.colorName,
+  price: 'price' in variant ? variant.price : 0,
+  quantity: variant.quantity,
+  minimumQuantity: 'minimumQuantity' in variant ? variant.minimumQuantity : undefined
+});
+
 export const getProducts = async (): Promise<Product[]> => {
-  try {
-    const response = await api.get<Product[]>('/products');
-    return response.data;
-  } catch (error) {
-    console.warn("API getProducts falló. Usando Mock:", error);
-    return [
-      { id: "prod-1", name: "Chaqueta Over-Size Denim", description: "Chaqueta denim estilo retro de horma holgada con botones metálicos.", price: 180000, categoryId: "cat-1", categoryName: "Chaquetas" },
-      { id: "prod-2", name: "Jean Slim Fit Raw", description: "Jeans semi-ajustados de mezclilla sin lavar, ideales para uso diario.", price: 150000, categoryId: "cat-2", categoryName: "Jeans" },
-      { id: "prod-3", name: "Camisa Oxford Clásica", description: "Camisa manga larga de tela Oxford con cuello abotonado tradicional.", price: 120000, categoryId: "cat-3", categoryName: "Camisas" },
-      { id: "prod-4", name: "Camiseta Pima Básica", description: "Camiseta cuello redondo confeccionada en algodón pima peruano ultra suave.", price: 65000, categoryId: "cat-4", categoryName: "Camisetas" }
-    ];
-  }
+  const response = await api.get<ProductApiResponse[]>('/products');
+  return response.data.map(product => ({
+    id: product.id,
+    name: product.name,
+    description: product.description,
+    price: product.price,
+    categoryId: String(product.productCategoryId),
+    categoryName: product.productCategoryName,
+    isActive: product.isActive
+  }));
 };
 
 export const createProduct = async (data: CreateProductRequest): Promise<Product> => {
-  try {
-    const response = await api.post<Product>('/products', data);
-    return response.data;
-  } catch (error) {
-    console.warn("API createProduct falló. Simulando creación en Mock:", error);
-    return {
-      id: `prod-${Math.floor(Math.random() * 1000)}`,
-      name: data.name,
-      description: data.description,
-      price: data.price,
-      categoryId: data.categoryId
-    };
-  }
+  const response = await api.post<ProductApiResponse>('/products', {
+    name: data.name,
+    description: data.description,
+    price: data.price,
+    productCategoryId: Number(data.categoryId)
+  });
+
+  return {
+    id: response.data.id,
+    name: response.data.name,
+    description: response.data.description,
+    price: response.data.price,
+    categoryId: String(response.data.productCategoryId),
+    categoryName: response.data.productCategoryName,
+    isActive: response.data.isActive
+  };
 };
 
 export const searchVariants = async (query: string): Promise<ProductVariant[]> => {
-  try {
-    const response = await api.get<ProductVariant[]>('/products/variants/search', { params: { query } });
-    return response.data;
-  } catch (error) {
-    console.warn("API searchVariants falló. Usando Mock:", error);
-    return [
-      { id: "var-1", productId: "prod-1", sku: "CHQ-DEN-M-AZL", size: "M", color: "Azul Claro", price: 180000 },
-      { id: "var-2", productId: "prod-1", sku: "CHQ-DEN-L-AZL", size: "L", color: "Azul Claro", price: 180000 }
-    ];
-  }
+  const response = await api.get<SearchVariantApiResponse[]>('/products/variants/search', {
+    params: { query }
+  });
+  return response.data.map(mapVariant);
 };
 
 export const createVariant = async (data: CreateVariantRequest): Promise<ProductVariant> => {
-  try {
-    const response = await api.post<ProductVariant>('/products/variants', data);
-    return response.data;
-  } catch (error) {
-    console.warn("API createVariant falló. Simulando creación en Mock:", error);
-    return {
-      id: `var-${Math.floor(Math.random() * 1000)}`,
-      productId: data.productId,
-      sku: data.sku,
-      size: data.size,
-      color: data.color,
-      price: data.price
-    };
-  }
+  const response = await api.post<ProductVariantApiResponse>('/products/variants', {
+    productId: data.productId,
+    sizeId: Number(data.sizeId),
+    colorId: Number(data.colorId),
+    sku: data.sku,
+    initialQuantity: data.initialQuantity,
+    minimumQuantity: data.minimumQuantity
+  });
+
+  return mapVariant(response.data);
 };

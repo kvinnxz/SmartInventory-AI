@@ -8,56 +8,39 @@ export interface Category {
 
 export interface Size {
   id: string;
-  name: string; // S, M, L, XL
+  name: string;
 }
 
 export interface Color {
   id: string;
-  name: string; // Azul Claro, Negro, Blanco, etc.
+  name: string;
+}
+
+interface CatalogApiResponse {
+  id: number;
+  name: string;
 }
 
 export const getCategories = async (): Promise<Category[]> => {
-  try {
-    const response = await api.get<Category[]>('/catalogs/product-categories');
-    return response.data;
-  } catch (error) {
-    console.warn("API getCategories falló. Usando Mock:", error);
-    return [
-      { id: "cat-1", name: "Chaquetas", description: "Chaquetas y abrigos para todas las temporadas" },
-      { id: "cat-2", name: "Jeans", description: "Pantalones de denim de horma premium" },
-      { id: "cat-3", name: "Camisas", description: "Camisas casuales y formales" },
-      { id: "cat-4", name: "Camisetas", description: "Básicos de algodón premium" }
-    ];
-  }
+  const response = await api.get<CatalogApiResponse[]>('/catalogs/product-categories');
+  return response.data.map(category => ({
+    id: String(category.id),
+    name: category.name
+  }));
 };
 
 export const getSizes = async (): Promise<Size[]> => {
-  try {
-    const response = await api.get<Size[]>('/catalogs/sizes');
-    return response.data;
-  } catch (error) {
-    console.warn("API getSizes falló. Usando Mock:", error);
-    return [
-      { id: "sz-s", name: "S" },
-      { id: "sz-m", name: "M" },
-      { id: "sz-l", name: "L" },
-      { id: "sz-xl", name: "XL" }
-    ];
-  }
+  const response = await api.get<CatalogApiResponse[]>('/catalogs/sizes');
+  return response.data.map(size => ({
+    id: String(size.id),
+    name: size.name
+  }));
 };
 
 export const getColors = async (): Promise<Color[]> => {
-  try {
-    const response = await api.get<Color[]>('/catalogs/colors');
-    return response.data;
-  } catch (error) {
-    console.warn("API getColors falló. Usando Mock:", error);
-    return [
-      { id: "col-1", name: "Azul Claro" },
-      { id: "col-2", name: "Negro" },
-      { id: "col-3", name: "Blanco" },
-      { id: "col-4", name: "Rojo Vino" },
-      { id: "col-5", name: "Gris Jaspe" }
-    ];
-  }
+  const response = await api.get<CatalogApiResponse[]>('/catalogs/colors');
+  return response.data.map(color => ({
+    id: String(color.id),
+    name: color.name
+  }));
 };

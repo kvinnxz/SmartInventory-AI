@@ -40,8 +40,8 @@ const InventarioView: React.FC = () => {
     setAdjustingId(item.id);
     try {
       await adjustStock({
-        inventoryId: item.id,
-        quantity: nextQty,
+        productVariantId: item.productVariantId,
+        quantity: delta,
         reason: delta > 0 ? 'Aumento rápido por POS/Inventario' : 'Disminución rápida por POS/Inventario'
       });
       
